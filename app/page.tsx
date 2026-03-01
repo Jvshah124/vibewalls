@@ -4,6 +4,14 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRef } from "react";
+function getThumb(url: string, height: number) {
+  return (
+    url.replace(
+      "/storage/v1/object/public/",
+      "/storage/v1/render/image/public/"
+    ) + `?height=${height}&quality=90&resize=contain`
+  );
+}
 
 type Wallpaper = {
   id: string;
@@ -27,6 +35,27 @@ export default function Home() {
   const isAdmin = user?.email === "slaunda014@gmail.com";
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [isPaused, setIsPaused] = useState(false);
+  const [liked, setLiked] = useState(false);
+  const [likeCount, setLikeCount] = useState(0);
+  async function handleDownload(url: string, title?: string) {
+    try {
+      const response = await fetch(url);
+      const blob = await response.blob();
+
+      const blobUrl = window.URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = title ? `${title}.jpg` : "wallpaper.jpg";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (error) {
+      console.error("Download failed:", error);
+    }
+  }
 
   useEffect(() => {
     fetchWallpapers(0);
@@ -83,9 +112,26 @@ export default function Home() {
     const from = pageNumber * pageSize;
     const to = from + pageSize - 1;
 
+    // 1️⃣ Fetch Daily Drop ONLY once
+    if (pageNumber === 0) {
+      const { data: dailyDrop } = await supabase
+        .from("wallpapers")
+        .select("*")
+        .eq("is_daily_drop", true)
+        .maybeSingle();
+
+      if (dailyDrop) {
+        setFeatured(dailyDrop);
+      } else {
+        setFeatured(null);
+      }
+    }
+
+    // 2️⃣ Fetch Grid Wallpapers (NOT daily drop)
     const { data } = await supabase
       .from("wallpapers")
       .select("*")
+      .eq("is_daily_drop", false)
       .order("created_at", { ascending: false })
       .range(from, to);
 
@@ -97,8 +143,7 @@ export default function Home() {
     }
 
     if (pageNumber === 0) {
-      setFeatured(data[0]);
-      setWallpapers(data.slice(1));
+      setWallpapers(data);
     } else {
       setWallpapers((prev) => [...prev, ...data]);
     }
@@ -167,7 +212,7 @@ export default function Home() {
               {isAdmin && (
                 <a
                   href="/admin"
-                  className="text-sm text-gray-600 hover:text-black transition"
+                  className=" button-press button-hover text-sm text-gray-600 hover:text-black transition"
                 >
                   Admin
                 </a>
@@ -188,7 +233,7 @@ export default function Home() {
                   provider: "google",
                 });
               }}
-              className="bg-black text-white px-5 py-2 rounded-full text-sm hover:bg-gray-800 transition"
+              className="button-press button-hover bg-black text-white px-5 py-2 rounded-full text-sm hover:bg-gray-800 transition"
             >
               Sign in with Google
             </button>
@@ -196,87 +241,87 @@ export default function Home() {
           <span className="text-sm text-gray-400">Minimal Wallpapers</span>
         </div>
       </div>
-
       {/* Hero */}
-      <section className="pt-32 pb-24 text-center px-6 relative overflow-hidden">
-        {/* Soft Glow Background */}
-        <div className="absolute inset-0 -z-10 flex justify-center">
-          <div className="w-150 h-150 bg-blue-200/30 blur-[120px] rounded-full"></div>
-        </div>
-        <div className="absolute inset-0 -z-10 bg-linear-to-b from-white via-[#f5f5f7] to-[#ececec]" />
-
-        <h2 className="text-6xl md:text-7xl font-semibold tracking-tight bg-linear-to-r from-gray-900 to-gray-500 bg-clip-text text-transparent">
-          Beautiful wallpapers.
-        </h2>
-
-        <p className="mt-8 text-xl text-gray-500 max-w-2xl mx-auto leading-relaxed">
-          Minimal. High-resolution. Carefully curated.
-        </p>
-
-        <div className="mt-10 flex justify-center gap-4">
-          <button
-            onClick={() => {
-              document
-                .getElementById("collection")
-                ?.scrollIntoView({ behavior: "smooth" });
-            }}
-            className="bg-black text-white px-8 py-3 rounded-full text-sm hover:bg-gray-800 transition"
-          >
-            Explore Collection
-          </button>
-
-          <button className="border border-gray-300 px-8 py-3 rounded-full text-sm hover:bg-gray-100 transition">
-            Learn More
-          </button>
-        </div>
-      </section>
 
       {/* Grid */}
-
       {/* DAILY DROP */}
+      {/* Immersive Hero Wallpaper */}
       {featured && (
-        <section className="max-w-6xl mx-auto px-6 pb-20">
-          <div className="mb-6 flex items-center gap-2 text-orange-400">
-            <span>🔥</span>
-            <h2 className="text-sm font-semibold tracking-widest uppercase">
-              Daily Drop
-            </h2>
-          </div>
+        <section className="max-w-6xl mx-auto px-4 pt-24 pb-10">
+          <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
+            🔥 Daily Drop
+          </h2>
 
           <div
             onClick={() => setSelected(featured)}
             className="group cursor-pointer"
           >
-            <div className="relative w-65 mx-auto">
-              {/* 9:16 Container */}
-              <div className="relative w-full aspect-9/16 rounded-3xl overflow-hidden border border-white/10 shadow-xl">
+            <div className="flex items-center gap-5 bg-zinc-900/80 backdrop-blur-xl border border-white/10 rounded-3xl p-4 shadow-xl hover:shadow-2xl transition duration-300">
+              {/* Left Image */}
+              <div className="relative w-28 sm:w-32 aspect-[9/16] rounded-2xl overflow-hidden flex-shrink-0">
                 <Image
                   src={featured.image_url}
                   alt="Daily Drop"
                   fill
-                  sizes="260px"
-                  className="object-cover group-hover:scale-105 transition duration-700 ease-out"
+                  sizes="150px"
+                  className="object-cover group-hover:scale-105 transition duration-500"
                   unoptimized
                 />
 
-                {/* Overlay */}
-                <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent" />
-
-                {/* Title */}
-                <div className="absolute bottom-4 left-4 right-4">
-                  <h3 className="text-lg font-semibold">
-                    {featured.title || "Daily Wallpaper"}
-                  </h3>
+                <div className="absolute top-2 left-2 px-3 py-1 rounded-full bg-emerald-400 text-black text-xs font-semibold">
+                  🔥 DROP
                 </div>
               </div>
+
+              {/* Right Content */}
+              <div className="flex-1 min-w-0">
+                <h3 className="text-lg sm:text-xl font-semibold truncate">
+                  {featured.title || "Daily Wallpaper"}
+                </h3>
+
+                <p className="text-sm text-gray-400 mt-1">
+                  {featured.category || "Uncategorized"}
+                </p>
+
+                <p className="text-xs text-gray-500 mt-1">1920x1080</p>
+              </div>
+
+              {/* Like Placeholder */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLiked((prev) => !prev);
+                  setLikeCount((prev) => (liked ? prev - 1 : prev + 1));
+                }}
+                className="flex items-center gap-1 group"
+              >
+                <span
+                  className={`
+      text-xl transition-all duration-300
+      ${liked ? "scale-125 text-pink-500" : "text-gray-400"}
+      group-active:scale-90
+    `}
+                >
+                  {liked ? "♥" : "♡"}
+                </span>
+
+                <span
+                  className={`
+      text-sm transition-all duration-300
+      ${liked ? "text-white" : "text-gray-400"}
+    `}
+                >
+                  {likeCount}
+                </span>
+              </button>
             </div>
           </div>
         </section>
       )}
       {/* AUTO SCROLL LATEST DROPS */}
-      <section className="max-w-7xl mx-auto px-6 pb-24 overflow-hidden">
-        <div className="mb-6">
-          <h2 className="text-sm font-semibold tracking-widest uppercase text-gray-400">
+      <section className="max-w-7xl mx-auto px-4 pb-16 overflow-hidden">
+        <div className="mb-4">
+          <h2 className="text-xs font-semibold tracking-widest uppercase text-gray-400">
             Latest Drops
           </h2>
         </div>
@@ -285,21 +330,21 @@ export default function Home() {
           ref={scrollRef}
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
-          className="flex gap-6 overflow-hidden"
+          className="flex gap-3 overflow-hidden"
         >
           {[...wallpapers, ...wallpapers].map((wall, index) => (
             <div
               key={index}
               onClick={() => setSelected(wall)}
-              className="flex-shrink-0 w-[200px] group cursor-pointer"
+              className="flex-shrink-0 w-[110px] sm:w-[140px] md:w-[170px] group cursor-pointer"
             >
-              <div className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden border border-white/10 shadow-lg">
+              <div className="relative w-full aspect-[9/16] rounded-2xl overflow-hidden bg-zinc-900 hover:scale-[1.03] transition duration-300">
                 <Image
-                  src={wall.image_url}
+                  src={getThumb(wall.image_url, 1000)}
                   alt="Wallpaper"
                   fill
-                  sizes="200px"
-                  className="object-cover group-hover:scale-105 transition duration-700 ease-out"
+                  sizes="(max-width: 768px) 110px, 170px"
+                  className="object-cover group-hover:scale-110 transition duration-500"
                   unoptimized
                 />
               </div>
@@ -307,82 +352,56 @@ export default function Home() {
           ))}
         </div>
       </section>
-      <section id="collection" className="max-w-6xl mx-auto px-6 pb-36">
+      <section id="collection" className="max-w-7xl mx-auto px-4 pb-20">
         {/* Section Header */}
-        <div className="text-center mb-20">
-          <h3 className="text-4xl md:text-5xl font-semibold tracking-tight">
+        <div className="text-center mb-12">
+          <h3 className="text-2xl md:text-4xl font-semibold tracking-tight text-white">
             Featured Collection
           </h3>
-          <p className="mt-5 text-gray-500 text-lg max-w-2xl mx-auto">
+          <p className="mt-3 text-gray-400 text-sm md:text-lg max-w-xl mx-auto">
             A growing library of minimal, high-resolution wallpapers.
           </p>
         </div>
 
-        {/* Category Tabs */}
-        <div className="sticky top-20 z-30 bg-white/70 backdrop-blur-xl py-6 mb-16 border-b border-gray-200">
-          <div className="flex justify-center flex-wrap gap-4">
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
-                className={`px-6 py-2 rounded-full text-sm font-medium transition-all duration-300 ${
-                  activeCategory === cat
-                    ? "bg-black text-white scale-105 shadow-md"
-                    : "bg-gray-200 text-gray-700 hover:bg-gray-300 hover:scale-105"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Loading Skeleton */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-10">
-            {[...Array(6)].map((_, i) => (
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+            {[...Array(12)].map((_, i) => (
               <div
                 key={i}
-                className="rounded-3xl bg-white shadow-md h-105 animate-pulse"
+                className="aspect-[9/16] rounded-2xl bg-zinc-800 animate-pulse"
               />
             ))}
           </div>
         ) : filteredWallpapers.length === 0 ? (
           /* Empty State */
-          <div className="flex flex-col items-center justify-center py-36 text-center">
-            <div className="w-28 h-28 rounded-3xl bg-white shadow-xl flex items-center justify-center mb-10">
-              <div className="w-12 h-12 bg-linear-to-br from-gray-300 to-gray-400 rounded-xl"></div>
-            </div>
-
-            <h4 className="text-2xl font-semibold tracking-tight">
+          <div className="flex flex-col items-center justify-center py-24 text-center">
+            <div className="w-20 h-20 rounded-2xl bg-zinc-800 flex items-center justify-center mb-6" />
+            <h4 className="text-lg font-semibold text-white">
               Your collection starts here.
             </h4>
-
-            <p className="mt-4 text-gray-500 max-w-md text-lg leading-relaxed">
+            <p className="mt-3 text-gray-400 text-sm max-w-sm">
               Upload your first wallpaper and begin building your premium visual
               library.
             </p>
           </div>
         ) : (
           <>
-            {/* Wallpaper Grid */}
-            <div className="columns-1 sm:columns-2 md:columns-3 gap-8 space-y-8">
+            {/* Pinterest Dense Grid */}
+            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
               {filteredWallpapers.map((wall) => (
                 <div
                   key={wall.id}
                   onClick={() => setSelected(wall)}
-                  className="mb-8 break-inside-avoid cursor-pointer group relative rounded-3xl overflow-hidden bg-white shadow-md hover:shadow-2xl transition-all duration-500 hover:-translate-y-2"
+                  className="cursor-pointer group relative rounded-2xl overflow-hidden bg-zinc-900 hover:scale-[1.03] transition duration-300"
                 >
-                  <div className="absolute inset-0 bg-linear-to-br from-white/40 via-transparent to-white/20 opacity-0 group-hover:opacity-100 transition duration-500 pointer-events-none"></div>
-
-                  <div className="relative w-full">
+                  <div className="relative w-full aspect-[9/16]">
                     <Image
-                      src={wall.image_url}
+                      src={getThumb(wall.image_url, 900)}
                       alt="Wallpaper"
-                      width={800}
-                      height={1200}
-                      sizes="(max-width: 768px) 100vw, 33vw"
-                      className="w-full h-auto object-cover group-hover:scale-110 transition duration-700 ease-out"
+                      fill
+                      sizes="(max-width: 768px) 33vw, 16vw"
+                      className="object-cover transition duration-500 group-hover:scale-110"
                       unoptimized
                     />
                   </div>
@@ -392,44 +411,67 @@ export default function Home() {
 
             {/* Infinite Scroll Loader */}
             {loadingMore && (
-              <div className="text-center py-10 text-gray-400">
+              <div className="text-center py-8 text-gray-500 text-sm">
                 Loading more wallpapers...
               </div>
             )}
           </>
         )}
       </section>
-
       {/* Fullscreen Modal */}
       {selected && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md flex items-center justify-center z-50 p-6">
-          <div className="relative max-w-5xl w-full animate-fadeIn">
-            <button
-              onClick={() => setSelected(null)}
-              className="absolute top-4 right-4 bg-white/80 backdrop-blur-md rounded-full px-4 py-2 text-sm shadow-md hover:bg-white transition"
-            >
-              Close
-            </button>
-
-            <div className="relative w-full max-h-[80vh] h-[80vh]">
+        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xl flex items-center justify-center">
+          {/* Phone Frame Wrapper */}
+          <div className="relative w-[90vw] max-w-[380px]">
+            {/* 9:16 Strict Container */}
+            <div className="relative w-full aspect-[9/16] rounded-3xl overflow-hidden shadow-2xl">
               <Image
                 src={selected.image_url}
                 alt="Preview"
                 fill
-                sizes="100vw"
-                className="object-contain rounded-3xl shadow-2xl"
+                sizes="380px"
+                className="object-cover"
                 unoptimized
               />
-            </div>
 
-            <div className="mt-6 flex justify-center">
-              <a
-                href={selected.image_url}
-                download
-                className="bg-black text-white px-6 py-3 rounded-full text-sm hover:bg-gray-800 transition"
+              {/* Back Glass Pill */}
+              <button
+                onClick={() => setSelected(null)}
+                className="
+  button-press button-hover
+  absolute top-3 left-3
+  px-4 py-1.5
+  rounded-full
+  bg-black/50
+  backdrop-blur-md
+  border border-white/20
+  text-white text-xs
+  shadow-md
+  hover:bg-black/70
+"
               >
-                Download Wallpaper
-              </a>
+                ← Back
+              </button>
+
+              {/* Download Glass Pill */}
+              <button
+                onClick={() =>
+                  handleDownload(selected.image_url, selected.title)
+                }
+                className="
+  button-press button-hover
+  absolute bottom-4 left-1/2 -translate-x-1/2
+  px-6 py-2
+  rounded-full
+  bg-white text-black
+  text-sm font-medium
+  shadow-lg
+  hover:shadow-xl
+  active:shadow-md
+"
+              >
+                Download
+              </button>
             </div>
           </div>
         </div>

@@ -46,3 +46,14 @@ body {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+.button-press {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.2s ease;
+}
+
+.button-press:active {
+  transform: scale(0.96);
+}
+
+.button-hover:hover {
+  transform: translateY(-2px);
+}

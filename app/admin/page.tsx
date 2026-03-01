@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 type Wallpaper = {
   id: string;
   image_url: string;
+  is_daily_drop?: boolean;
 };
 
 export default function AdminPage() {
@@ -14,8 +15,9 @@ export default function AdminPage() {
   const [message, setMessage] = useState("");
   const [wallpapers, setWallpapers] = useState<Wallpaper[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
-  const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const [description, setDescription] = useState("");
+  const router = useRouter();
 
   // 🔐 Admin protection
   useEffect(() => {
@@ -78,18 +80,44 @@ export default function AdminPage() {
 
         await supabase.from("wallpapers").insert([
           {
+            title: file.name,
             image_url: data.publicUrl,
             category: "Uncategorized",
+            description: description || null,
+            is_daily_drop: false,
           },
         ]);
       }
 
       setMessage("Upload successful!");
+      setDescription("");
       fetchWallpapers();
     } catch (err) {
       setMessage("Upload failed.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  // ⭐ Set Daily Drop
+  async function setDailyDrop(id: string) {
+    console.log("Setting daily drop:", id);
+    try {
+      // Reset all
+      await supabase
+        .from("wallpapers")
+        .update({ is_daily_drop: false })
+        .neq("id", "0");
+
+      // Set selected
+      await supabase
+        .from("wallpapers")
+        .update({ is_daily_drop: true })
+        .eq("id", id);
+
+      fetchWallpapers();
+    } catch (err) {
+      console.error("Daily drop update failed:", err);
     }
   }
 
@@ -107,33 +135,16 @@ export default function AdminPage() {
         const wallpaper = wallpapers.find((w) => w.id === id);
         if (!wallpaper) continue;
 
-        // Extract file path safely
         const url = new URL(wallpaper.image_url);
-        const pathParts = url.pathname.split("/");
-        const fileName = pathParts[pathParts.length - 1];
+        const fileName = url.pathname.split("/").pop();
 
-        // Remove from storage
-        const { error: storageError } = await supabase.storage
-          .from("wallpapers")
-          .remove([fileName]);
+        await supabase.storage.from("wallpapers").remove([fileName!]);
 
-        if (storageError) {
-          console.error("Storage delete failed:", storageError);
-        }
-
-        // Remove from database
-        const { error: dbError } = await supabase
-          .from("wallpapers")
-          .delete()
-          .eq("id", id);
-
-        if (dbError) {
-          console.error("DB delete failed:", dbError);
-        }
+        await supabase.from("wallpapers").delete().eq("id", id);
       }
 
       setSelected([]);
-      await fetchWallpapers();
+      fetchWallpapers();
     } catch (err) {
       console.error("Delete error:", err);
     } finally {
@@ -164,12 +175,26 @@ export default function AdminPage() {
         >
           <h1 className="text-xl font-bold">Batch Upload (Max 10)</h1>
 
-          <input type="file" name="files" accept="image/*" multiple required />
+          <input
+            type="file"
+            name="files"
+            accept="image/*"
+            multiple
+            required
+            className="w-full text-sm"
+          />
+
+          <textarea
+            placeholder="Optional description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full p-3 rounded-lg bg-zinc-800 text-sm"
+          />
 
           <button
             type="submit"
             disabled={uploading}
-            className="bg-white text-black px-4 py-2 rounded-lg"
+            className="bg-white text-black px-4 py-2 rounded-lg hover:opacity-80 transition"
           >
             {uploading ? "Uploading..." : "Upload"}
           </button>
@@ -196,33 +221,72 @@ export default function AdminPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            {wallpapers.map((wall) => (
-              <div
-                key={wall.id}
-                className="relative border border-gray-700 rounded-lg p-2"
-              >
-                <input
-                  type="checkbox"
-                  className="absolute top-2 left-2"
-                  checked={selected.includes(wall.id)}
-                  onChange={() => {
-                    setSelected((prev) => {
-                      if (prev.includes(wall.id)) {
-                        return prev.filter((id) => id !== wall.id);
-                      } else {
-                        return [...prev, wall.id];
-                      }
-                    });
-                  }}
-                />
+          {/* Updated Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            {wallpapers.map((wall) => {
+              const isSelected = selected.includes(wall.id);
 
-                <img
-                  src={wall.image_url}
-                  className="w-full h-32 object-cover rounded"
-                />
-              </div>
-            ))}
+              return (
+                <div
+                  key={wall.id}
+                  onClick={() =>
+                    setSelected((prev) =>
+                      prev.includes(wall.id)
+                        ? prev.filter((id) => id !== wall.id)
+                        : [...prev, wall.id]
+                    )
+                  }
+                  className={`relative group cursor-pointer rounded-lg overflow-hidden border transition
+                  ${isSelected ? "border-blue-500" : "border-gray-700"}
+                  ${wall.is_daily_drop ? "ring-2 ring-green-500" : ""}`}
+                >
+                  <img
+                    src={wall.image_url}
+                    className="w-full h-32 object-cover"
+                  />
+
+                  {/* Desktop Hover Button */}
+                  <div className="hidden sm:flex absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition items-center justify-center">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDailyDrop(wall.id);
+                      }}
+                      className="bg-white text-black px-4 py-1 rounded-full text-xs hover:scale-105 transition"
+                    >
+                      Set Daily Drop
+                    </button>
+                  </div>
+
+                  {/* Mobile Button */}
+                  <div className="sm:hidden absolute bottom-2 left-1/2 -translate-x-1/2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDailyDrop(wall.id);
+                      }}
+                      className="bg-white/90 text-black px-3 py-1 rounded-full text-xs shadow"
+                    >
+                      Daily Drop
+                    </button>
+                  </div>
+
+                  {/* Selected Badge */}
+                  {isSelected && (
+                    <div className="absolute top-2 right-2 bg-blue-500 text-white text-xs px-2 py-1 rounded-full">
+                      Selected
+                    </div>
+                  )}
+
+                  {/* Daily Badge */}
+                  {wall.is_daily_drop && (
+                    <div className="absolute top-2 left-2 bg-green-500 text-white text-xs px-2 py-1 rounded-full">
+                      Daily
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
