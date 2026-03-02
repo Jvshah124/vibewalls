@@ -37,24 +37,8 @@ export default function Home() {
   const [isPaused, setIsPaused] = useState(false);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
-  async function handleDownload(url: string, title?: string) {
-    try {
-      const response = await fetch(url);
-      const blob = await response.blob();
-
-      const blobUrl = window.URL.createObjectURL(blob);
-
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = title ? `${title}.jpg` : "wallpaper.jpg";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-
-      window.URL.revokeObjectURL(blobUrl);
-    } catch (error) {
-      console.error("Download failed:", error);
-    }
+  async function handleDownload(url: string) {
+    window.location.href = url;
   }
 
   useEffect(() => {
@@ -200,7 +184,7 @@ export default function Home() {
         id="navbar"
         className="fixed top-0 left-0 right-0 backdrop-blur-xl bg-black/40 border-b border-white/10 z-40 transition-all duration-500"
       >
-        <div className="max-w-6xl mx-auto px-6 py-4 flex justify-between items-center">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
           <h1 className="font-semibold text-lg tracking-tight">VibeWalls</h1>
           {user ? (
             <div className="flex items-center gap-4">
@@ -233,12 +217,14 @@ export default function Home() {
                   provider: "google",
                 });
               }}
-              className="button-press button-hover bg-black text-white px-5 py-2 rounded-full text-sm hover:bg-gray-800 transition"
+              className="button-press button-hover bg-black text-white px-4 py-1.5 rounded-full text-xs md:text-sm hover:bg-gray-800 transition"
             >
               Sign in with Google
             </button>
           )}
-          <span className="text-sm text-gray-400">Minimal Wallpapers</span>
+          <span className="hidden md:block text-sm text-gray-400">
+            Minimal Wallpapers
+          </span>
         </div>
       </div>
       {/* Hero */}
@@ -260,7 +246,7 @@ export default function Home() {
               {/* Left Image */}
               <div className="relative w-28 sm:w-32 aspect-[9/16] rounded-2xl overflow-hidden flex-shrink-0">
                 <Image
-                  src={featured.image_url}
+                  src={getThumb(featured.image_url, 1000)}
                   alt="Daily Drop"
                   fill
                   sizes="150px"
@@ -455,9 +441,15 @@ export default function Home() {
 
               {/* Download Glass Pill */}
               <button
-                onClick={() =>
-                  handleDownload(selected.image_url, selected.title)
-                }
+                onClick={async () => {
+                  if (!user) {
+                    await supabase.auth.signInWithOAuth({
+                      provider: "google",
+                    });
+                    return;
+                  }
+                  handleDownload(selected.image_url);
+                }}
                 className="
   button-press button-hover
   absolute bottom-4 left-1/2 -translate-x-1/2
